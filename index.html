@@ -920,15 +920,15 @@ const DTH={0:'อา',1:'จ',2:'อ',3:'พ',4:'พฤ',5:'ศ',6:'ส'};
 //
 // plans = เปลี่ยนวัน/คาบตั้งแต่เดือน from เป็นต้นไป (เรียงเดือนจากเก่าไปใหม่)
 //   days = {เลขวัน:[คาบที่เปิดวันนั้น]} — ใช้แทน cdow/slots ทั้งชุด
-//   เดือนก่อน from ยังใช้ cdow + ทุกคาบใน slots เหมือนเดิม (หรือเฉพาะ base ถ้ากำหนด)
-// base = คาบที่เปิดในเดือนก่อนมี plans — คาบที่เพิ่มทีหลังเพื่อ plan ใหม่จะได้ไม่โผล่ย้อนไปเดือนเก่า
+//   times = {รหัสคาบ:'เวลาใหม่'} — เปลี่ยนเวลาของคาบเดิมตั้งแต่เดือนนี้ (รหัสเดิม คนเดิม เดือนก่อนยังแสดงเวลาเก่า)
+//   เดือนก่อน from ยังใช้ cdow + ทุกคาบใน slots เหมือนเดิม
 //   รหัสคาบเก่าต้องคงไว้ใน slots เสมอ (ใช้แปลงเวลา/สีของข้อมูลเดือนเก่า)
 // ============================================================
 const COURSES={
-  HB:   {label:'HB',    cdow:[0,1,2,3,4,5,6], slots:{M10:'10:00–12:00',M13:'13:00–15:00',M15:'15:00–17:00',M17:'17:00–19:00',MH17:'17:30–19:30',N10:'10:15–12:15',N13:'13:15–15:15',N17:'17:45–19:45'},
-         base:['M10','M13','M15','M17','MH17'],
+  HB:   {label:'HB',    cdow:[0,1,2,3,4,5,6], slots:{M10:'10:00–12:00',M13:'13:00–15:00',M15:'15:00–17:00',M17:'17:00–19:00',MH17:'17:30–19:30'},
          plans:[{from:'2026-11',days:{1:['MH17'],2:['MH17'],3:['MH17'],4:['MH17'],5:['MH17'],6:['M10','M13'],0:['M10','M13']}},
-                {from:'2026-12',days:{1:['N17'],2:['N17'],3:['N17'],4:['N17'],5:['N17'],6:['N10','N13'],0:['N10','N13']}}]},
+                {from:'2026-12',days:{1:['MH17'],2:['MH17'],3:['MH17'],4:['MH17'],5:['MH17'],6:['M10','M13'],0:['M10','M13']},
+                 times:{M10:'10:15–12:15',M13:'13:15–15:15',MH17:'17:45–19:45'}}]},
   SKILL:{label:'Skill', cdow:[0,1,2,3,4,5,6], slots:{S9:'09:00–10:00',S15:'15:00–16:00',S16:'16:30–17:30',S17:'17:00–18:00',S18:'18:00–19:00',S19:'19:00–20:00'},
          plans:[{from:'2026-11',days:{1:['S16'],2:['S16'],3:['S16'],4:['S16'],5:['S16'],6:['S9'],0:['S9']}}]},
 };
@@ -941,13 +941,21 @@ function courseLabel(v){return COURSES[courseOf(v)].label;}
 // บันทึกเก่า / การลา / ภาพสรุป ต้องอ่านรหัสคาบข้ามคอร์สได้เสมอ
 const SLB={};
 COURSE_KEYS.forEach(k=>Object.assign(SLB,COURSES[k].slots));
+// เวลาของคาบ sl ณ วันที่ iso ('YYYY-MM-DD' หรือ 'YYYY-MM') — plans.times ทับเวลาใน slots ตั้งแต่เดือน from
+// ทุกที่ที่แสดงเวลาคาบต้องใช้ตัวนี้ ไม่ใช่ SLB ตรงๆ
+function slotTime(sl,iso){
+  const ym=String(iso||'').slice(0,7), k=COURSE_KEYS.find(k=>COURSES[k].slots[sl]);
+  if(k&&ym){const p=(COURSES[k].plans||[]).filter(p=>p.from<=ym).pop();if(p&&p.times&&p.times[sl])return p.times[sl];}
+  return SLB[sl]||'';
+}
+function curYm(){return`${curY}-${String(curM+1).padStart(2,'0')}`;}
 
 // วัน+คาบที่เปิดของคอร์ส k ในเดือน y/m (m เริ่ม 0) → {เลขวัน:[รหัสคาบ]}
 function coursePlan(k,y,m){
   const c=COURSES[courseOf(k)], ym=`${y}-${String(m+1).padStart(2,'0')}`;
   const p=(c.plans||[]).filter(p=>p.from<=ym).pop();
   if(p)return p.days;
-  const all=c.base||Object.keys(c.slots), r={};
+  const all=Object.keys(c.slots), r={};
   c.cdow.forEach(d=>{r[d]=all;});
   return r;
 }
@@ -977,7 +985,7 @@ COURSE_KEYS.forEach(k=>Object.keys(COURSES[k].slots).forEach((sl,i)=>{SLOT_COLOR
 function slotCol(sl){return SLOT_COLOR[sl]||{bg:'#e5e7eb',fg:'#374151',dot:'#9ca3af'};}
 function slotStyle(sl){const c=slotCol(sl);return`background:${c.bg};color:${c.fg};`;}
 // คีย์เรียงบันทึกตาม วันที่+เวลาเริ่มคาบ — ห้ามเรียงด้วยรหัสคาบตรงๆ เพราะ 'S15' < 'S9' ตามตัวอักษร
-function logSortKey(r){return r.iso_date+'|'+(SLB[r.slot]||r.slot);}
+function logSortKey(r){return r.iso_date+'|'+(slotTime(r.slot,r.iso_date)||r.slot);}
 
 // คอร์สที่ admin กำลังดูอยู่ — SLOTS/SLOT_SET เปลี่ยนตามคอร์ส จึงเป็น let
 // (SLOTS = ทุกรหัสคาบของคอร์ส ไม่สนเดือน — วัน/คาบรายเดือนดู coursePlan)
@@ -1374,7 +1382,7 @@ function renderViewerPage(myStudents){
             if(lv&&lv.status==='approved'){cls+=' lv-appr';badge='<span class="vc-slot-badge lv-tag-a">ลา</span>';}
             else if(lv&&lv.status==='pending'){cls+=' lv-pend';badge='<span class="vc-slot-badge lv-tag-p">รอลา</span>';}
             const dot=lessonLog(s.id,d.iso,sl)?'<span class="vc-slot-dot" title="มีบันทึกเนื้อหา"></span>':'';
-            return`<span class="${cls}" style="${slotStyle(sl)}" onclick="openLeave(${s.id},'${d.iso}','${sl}')">${sl} <span class="vc-slot-time">${SLB[sl]||''}</span>${badge}${dot}</span>`;
+            return`<span class="${cls}" style="${slotStyle(sl)}" onclick="openLeave(${s.id},'${d.iso}','${sl}')">${sl} <span class="vc-slot-time">${slotTime(sl,d.iso)}</span>${badge}${dot}</span>`;
           }).join('')}</div>
           ${slots.map(sl=>{
             const lg=lessonLog(s.id,d.iso,sl);
@@ -1388,7 +1396,7 @@ function renderViewerPage(myStudents){
     const latest=latestLogMap[s.id];
     const latestHtml=latest?`<div class="vc-latest">
       <div class="vc-latest-t">📘 ล่าสุดที่เรียน</div>
-      <div class="vc-latest-d">${fmtIsoTh(latest.iso_date)} · ${SLB[latest.slot]||''} (${latest.slot}) ${logTimeHtml(latest)}</div>
+      <div class="vc-latest-d">${fmtIsoTh(latest.iso_date)} · ${slotTime(latest.slot,latest.iso_date)} (${latest.slot}) ${logTimeHtml(latest)}</div>
       <div class="vc-latest-c">${logBodyHtml(latest)||'<span style="color:var(--t3);">(ยังไม่ได้ระบุรายละเอียด)</span>'}</div>
     </div>`:'';
 
@@ -1597,7 +1605,7 @@ function renderSlotLegend(){
   const el=document.getElementById('slotLegend');
   if(!el)return;
   el.innerHTML=visibleSlots(curY,curM).map(sl=>
-    `<div class="li"><div class="ld" style="background:${slotCol(sl).dot}"></div>${sl} (${SLB[sl]||''})</div>`).join('');
+    `<div class="li"><div class="ld" style="background:${slotCol(sl).dot}"></div>${sl} (${slotTime(sl,curYm())})</div>`).join('');
 }
 
 function renderAll(){
@@ -1683,7 +1691,7 @@ function renderMobileSched(){
       return`<div class="msc-slot">
         <div class="msc-slot-label">
           <span class="msc-slot-dot" style="background:${slotCol(sl).dot}"></span>
-          ${sl} · ${SLB[sl]||''} ${here.length?`<span style="color:var(--t3);font-weight:400;margin-left:auto;">${att} คน${lvc?` · ลา ${lvc}`:''}</span>`:''}
+          ${sl} · ${slotTime(sl,d.iso)} ${here.length?`<span style="color:var(--t3);font-weight:400;margin-left:auto;">${att} คน${lvc?` · ลา ${lvc}`:''}</span>`:''}
         </div>
         <div class="msc-chips">${chipsHtml}</div>
       </div>`;
@@ -1707,7 +1715,7 @@ function renderSchedule(){
   classDays.forEach(d=>{h+=`<th><div class="dhn">${d.date}</div><div class="dhd">${d.dayTh}</div></th>`;});
   h+='</tr></thead><tbody>';
   SL.forEach(sl=>{
-    h+=`<tr><td class="tsl">${SLB[sl]||''}<br><span style="font-weight:400;font-size:10px;color:var(--t3);">(${sl})</span></td>`;
+    h+=`<tr><td class="tsl">${slotTime(sl,curYm())}<br><span style="font-weight:400;font-size:10px;color:var(--t3);">(${sl})</span></td>`;
     classDays.forEach(d=>{
       const here=students.filter(s=>getSlots(s,d.iso).includes(sl));
       h+=`<td><div>`;
@@ -1773,7 +1781,7 @@ function renderHeatmap(){
   classDays.forEach(d=>{h+=`<th>${d.date}<br><span style="font-weight:400;">${d.dayTh}</span></th>`;});
   h+='</tr></thead><tbody>';
   SL.forEach(sl=>{
-    h+=`<tr><th style="text-align:left;padding:7px 12px;white-space:nowrap;">${SLB[sl]||''}<br><span style="font-weight:400;font-size:10px;color:var(--t3);">(${sl})</span></th>`;
+    h+=`<tr><th style="text-align:left;padding:7px 12px;white-space:nowrap;">${slotTime(sl,curYm())}<br><span style="font-weight:400;font-size:10px;color:var(--t3);">(${sl})</span></th>`;
     classDays.forEach(d=>{const n=cnts[d.iso][sl];h+=`<td style="background:${bg(n)};color:${tc(n)};">${n}<small>คน</small></td>`;});
     h+='</tr>';
   });
@@ -1876,7 +1884,7 @@ async function renderLessons(){
         <div class="ll-head">
           ${i===0?'<span class="ll-latest">ล่าสุด</span>':''}
           <span class="ll-date">${fmtIsoTh(r.iso_date)}</span>
-          <span class="chip" style="cursor:inherit;${slotStyle(r.slot)}">${r.slot} · ${SLB[r.slot]||''}</span>
+          <span class="chip" style="cursor:inherit;${slotStyle(r.slot)}">${r.slot} · ${slotTime(r.slot,r.iso_date)}</span>
           ${logTimeHtml(r)}
         </div>
         <div class="ll-content">${logBodyHtml(r)||'<span style="color:var(--t3);font-size:12px;">(ยังไม่ได้ระบุรายละเอียด)</span>'}</div>
@@ -2347,7 +2355,7 @@ function openLeave(sid,iso,slot){
   const existing=leaveStatus(sid,iso,slot);
   const dn=daysUntil(iso);
   pendingLeave={sid,iso,slot,existing};
-  document.getElementById('leaveInfo').innerHTML=`${fmtIsoTh(iso)} · ${SLB[slot]} (${slot})${s?` — ${s.nick}`:''}`;
+  document.getElementById('leaveInfo').innerHTML=`${fmtIsoTh(iso)} · ${slotTime(slot,iso)} (${slot})${s?` — ${s.nick}`:''}`;
   document.getElementById('leaveReason').value=existing?.reason||'';
   const noticeEl=document.getElementById('leaveNotice');
   const btn=document.getElementById('leaveSubmitBtn');
@@ -2423,9 +2431,9 @@ async function reloadAfterLeave(){
 // ---- ชีท: helper สำหรับอ่าน/เขียน/แสดงผล ----
 // รูปแบบที่เก็บใน lesson_logs.sheets (jsonb array):
 //   [{ name, sheet_done, video_done, pages_done, pages_total }, ...]
-function slotTimes(slot){
-  // ดึงเวลาเริ่ม/จบของคาบจาก SLB (แหล่งความจริงเดียว) เช่น 'M13' -> ['13:00','15:00']
-  const parts=String(SLB[slot]||'').split('\u2013');
+function slotTimes(slot,iso){
+  // เวลาเริ่ม/จบของคาบ ณ วันนั้น เช่น 'M13' -> ['13:00','15:00'] (ธ.ค. 69 ขึ้นไป -> ['13:15','15:15'])
+  const parts=String(slotTime(slot,iso)).split('\u2013');
   return [(parts[0]||'').trim(),(parts[1]||'').trim()];
 }
 function hhmm(t){return t?String(t).slice(0,5):'';}   // '13:00:00' -> '13:00'
@@ -2523,9 +2531,9 @@ function openLessonLog(sid,iso,slot){
   document.getElementById('lessonTitle').textContent=existing?'📘 แก้ไขบันทึกการเรียน':'📘 บันทึกการเรียน';
   // textContent → ปลอดภัยจาก XSS โดยไม่ต้อง escape
   document.getElementById('lessonInfo').textContent=
-    `${fmtIsoTh(iso)} · ${SLB[slot]||''} (${slot})${s?` — ${s.nick}`:''}`;
+    `${fmtIsoTh(iso)} · ${slotTime(slot,iso)} (${slot})${s?` — ${s.nick}`:''}`;
   // เวลา: ของเดิมถ้ามี ไม่งั้นเติมเวลาคาบมาให้ก่อน (ครูแก้เฉพาะตอนเข้าสาย/เลิกก่อน)
-  const [st,en]=slotTimes(slot);
+  const [st,en]=slotTimes(slot,iso);
   document.getElementById('lessonStart').value=hhmm(existing?.start_time)||st;
   document.getElementById('lessonEnd').value  =hhmm(existing?.end_time)  ||en;
   const wrap=document.getElementById('lessonSheets');
@@ -2635,7 +2643,7 @@ async function renderLeaveAdmin(){
       h+=`<div class="lv-item">
         <div class="lv-main">
           <div class="lv-title">${nameOf(r.student_id)}</div>
-          <div class="lv-sub">${fmtIsoTh(r.iso_date)} · ${SLB[r.slot]||''} (${r.slot}) · แจ้งล่วงหน้า ${r.days_notice} วัน</div>
+          <div class="lv-sub">${fmtIsoTh(r.iso_date)} · ${slotTime(r.slot,r.iso_date)} (${r.slot}) · แจ้งล่วงหน้า ${r.days_notice} วัน</div>
           ${r.reason?`<div class="lv-reason">"${r.reason}"</div>`:''}
         </div>
         <button class="approve-btn" onclick="decideLeave(${r.id},'approved')">✓ อนุมัติ</button>
@@ -2652,7 +2660,7 @@ async function renderLeaveAdmin(){
       h+=`<div class="lv-item">
         <div class="lv-main">
           <div class="lv-title">${nameOf(r.student_id)}</div>
-          <div class="lv-sub">${fmtIsoTh(r.iso_date)} · ${SLB[r.slot]||''} (${r.slot})</div>
+          <div class="lv-sub">${fmtIsoTh(r.iso_date)} · ${slotTime(r.slot,r.iso_date)} (${r.slot})</div>
           ${r.reason?`<div class="lv-reason">"${r.reason}"</div>`:''}
         </div>
         <span class="lv-pill ${pill}">${st}</span>
@@ -2692,7 +2700,7 @@ function buildSchedGrid(schedule){
   const classDays=getClassDays(curY,curM,one);
   const SL=visibleSlots(curY,curM,one);
   let h=`<table class="smt"><thead><tr><th class="tdate">วันที่</th>`
-    +SL.map(sl=>`<th style="${slotStyle(sl)}" title="${SLB[sl]||''}">${sl}</th>`).join('')
+    +SL.map(sl=>`<th style="${slotStyle(sl)}" title="${slotTime(sl,curYm())}">${sl}</th>`).join('')
     +`</tr></thead><tbody>`;
   classDays.forEach(d=>{
     h+=`<tr><td class="tdate">${d.dayTh} ${d.date}</td>`;
