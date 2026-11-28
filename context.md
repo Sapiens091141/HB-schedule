@@ -165,7 +165,7 @@ RLS เปิดบน `lesson_logs` เช่นกัน แต่**เข้�
 | `supabase-course-migration.sql` | เพิ่มคอลัมน์ `students.course` + index (ข้อมูลเดิมเป็น `'HB'` อัตโนมัติ) | ✅ รันแล้ว |
 | `supabase-copy-hb-to-skill.sql` | คัดลอกรายชื่อ HB → Skill (ไม่คัดลอกตาราง) + ผูกผู้ปกครองให้เห็น Skill ด้วย · รันซ้ำได้ | ✅ รันแล้ว (2026-09-02: 68 → 68 คน) |
 | `supabase-lesson-log-slot-fix.sql` | ปลด CHECK `lesson_logs_slot_valid` จาก "รายชื่อคาบ HB" → "รูปแบบรหัสคาบ" (`^[A-Z]{1,2}[0-9]{1,2}$`) — คอร์ส Skill (S15) จึงบันทึกการเรียนได้ · รันซ้ำได้ | ⏳ ต้องรัน |
-| `supabase-hb-merge-n-slots.sql` | รวมคาบ `N10/N13/N17` กลับเข้า `M10/M13/MH17` (ตาราง/การลา/บันทึก) · ไม่ลบแถวที่ชนกัน · รันซ้ำได้ | ⏳ ต้องรัน |
+| `supabase-hb-merge-n-slots.sql` | รวมคาบ `N10/N13/N17` กลับเข้า `M10/M13/MH17` (ตาราง/การลา/บันทึก) · ไม่ลบแถวที่ชนกัน · รันซ้ำได้ | ✅ รันแล้ว (2026-11-28) |
 
 > ⚠️ `supabase-line-notify.sql` มี LINE Channel Access Token → ถูก `.gitignore` ไว้ **ห้าม commit ขึ้น repo**
 
