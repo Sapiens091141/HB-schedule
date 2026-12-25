@@ -255,7 +255,7 @@ body{font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--t);font-s
 .chip-log{background:none;border:none;padding:0 0 0 4px;margin:0;cursor:pointer;font-size:10px;line-height:1;opacity:.35;transition:opacity .15s;font-family:inherit;vertical-align:middle;}
 .chip:hover .chip-log,.chip-log:hover,.chip-log:focus{opacity:1;}
 .chip.has-log .chip-log{opacity:.95;}
-/* สัญลักษณ์เหนือชื่อในตาราง: 🕒 = ลงเวลาเรียนแล้ว · 💬 = มีความเห็นจากผู้สอน */
+/* สัญลักษณ์เหนือชื่อในตาราง: ⚠️ = ยังไม่ลงชีทที่เรียน · 💬 = มีความเห็นจากผู้สอน */
 .chip.has-marks{position:relative;margin-top:11px;}
 .chip-marks{position:absolute;top:-10px;left:50%;transform:translateX(-50%);display:flex;gap:2px;font-size:10px;line-height:1;pointer-events:none;}
 /* viewer — กล่อง "ล่าสุดที่เรียน" */
@@ -1255,11 +1255,12 @@ async function loadLessonLogsForMonth(y,m,ids){
   });
 }
 function lessonLog(sid,iso,slot){return((logMap[sid]||{})[iso]||{})[slot]||null;}
-// สัญลักษณ์เหนือชื่อนักเรียนในตาราง (admin): 🕒 ลงเวลาเรียนแล้ว · 💬 มีความเห็นจากผู้สอน
-function logMarks(lg){
-  if(!lg)return'';
-  const m=(lg.start_time||lg.end_time?'<span title="ลงเวลาเรียนแล้ว">🕒</span>':'')
-         +((lg.teacher_note||'').trim()?'<span title="มีความเห็นจากผู้สอน">💬</span>':'');
+// สัญลักษณ์เหนือชื่อนักเรียนในตาราง (admin): ⚠️ ยังไม่ลงชีทที่เรียน · 💬 มีความเห็นจากผู้สอน
+// ⚠️ เตือนเฉพาะคาบที่ถึงวันแล้ว (วันนี้หรือก่อนหน้า) และไม่ได้ลาที่อนุมัติแล้ว
+function logMarks(lg,iso,onLeave){
+  const noSheet=!onLeave&&iso<=todayIso()&&!sheetList(lg).some(sh=>String(sh&&sh.name||'').trim());
+  const m=(noSheet?'<span title="ยังไม่ลงชีทที่เรียน">⚠️</span>':'')
+         +(lg&&(lg.teacher_note||'').trim()?'<span title="มีความเห็นจากผู้สอน">💬</span>':'');
   return m?`<span class="chip-marks">${m}</span>`:'';
 }
 
@@ -1620,7 +1621,7 @@ function renderSlotLegend(){
   if(!el)return;
   el.innerHTML=visibleSlots(curY,curM).map(sl=>
     `<div class="li"><div class="ld" style="background:${slotCol(sl).dot}"></div>${sl} (${slotTime(sl,curYm())})</div>`).join('')
-    +'<div class="li">🕒 ลงเวลาเรียนแล้ว</div><div class="li">💬 มีความเห็นจากผู้สอน</div>';
+    +'<div class="li">⚠️ ยังไม่ลงชีทที่เรียน</div><div class="li">💬 มีความเห็นจากผู้สอน</div>';
 }
 
 function renderAll(){
@@ -1699,7 +1700,7 @@ function renderMobileSched(){
             else{att++;if(lv&&lv.status==='pending'){cls+=' lv-pend';tag='<span class="lv-tag lv-tag-p">รอลา</span>';}}
             const lg=lessonLog(s.id,d.iso,sl);
             if(lg)cls+=' has-log';
-            const mk=logMarks(lg);if(mk)cls+=' has-marks';
+            const mk=logMarks(lg,d.iso,lv&&lv.status==='approved');if(mk)cls+=' has-marks';
             const logBtn=`<button class="chip-log" title="${lg?escHtml(logSummaryText(lg)):'บันทึกการเรียน'}" onclick="event.stopPropagation();openLessonLog(${s.id},'${d.iso}','${sl}')">📝</button>`;
             return`<span class="${cls}" style="${slotStyle(sl)}" onclick="openEdit(${s.id})">${mk}${escHtml(s.nick)}${tag}${logBtn}</span>`;
           }).join('')
@@ -1745,7 +1746,7 @@ function renderSchedule(){
           else{att++;if(lv&&lv.status==='pending'){cls+=' lv-pend';tag='<span class="lv-tag lv-tag-p">รอลา</span>';}}
           const lg=lessonLog(s.id,d.iso,sl);
           if(lg)cls+=' has-log';
-          const mk=logMarks(lg);if(mk)cls+=' has-marks';
+          const mk=logMarks(lg,d.iso,lv&&lv.status==='approved');if(mk)cls+=' has-marks';
           const logBtn=`<button class="chip-log" title="${lg?escHtml(logSummaryText(lg)):'บันทึกการเรียน'}" onclick="event.stopPropagation();openLessonLog(${s.id},'${d.iso}','${sl}')">📝</button>`;
           h+=`<span class="${cls}" style="${slotStyle(sl)}" onclick="openEdit(${s.id})" title="${escHtml(s.name)}">${mk}${escHtml(s.nick)}${tag}${logBtn}</span>`;
         });
